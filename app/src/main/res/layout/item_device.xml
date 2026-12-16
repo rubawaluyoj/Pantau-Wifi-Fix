@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/deviceText"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/bg_list_item"
+    android:drawablePadding="10dp"
+    android:gravity="center_vertical"
+    android:minHeight="72dp"
+    android:paddingStart="14dp"
+    android:paddingTop="11dp"
+    android:paddingEnd="13dp"
+    android:paddingBottom="11dp"
+    android:textColor="@color/text_primary"
+    android:textSize="12sp"
+    android:lineSpacingExtra="2dp" />
