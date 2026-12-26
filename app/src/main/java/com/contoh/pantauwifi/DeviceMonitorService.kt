@@ -13,7 +13,6 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
-import androidx.core.app.NotificationCompat
 import java.io.File
 import java.net.Inet4Address
 import java.net.InetSocketAddress
@@ -49,7 +48,7 @@ class DeviceMonitorService : Service() {
                 return
             }
             scanning = true
-            updateStatus("Memeriksa ${bases.joinToString(" + ") { "$"}it.x" }}")
+            updateStatus("Memeriksa " + bases.joinToString(" + ") { it + ".x" })
             Thread {
                 try {
                     scanNetwork(bases)
@@ -99,10 +98,15 @@ class DeviceMonitorService : Service() {
         }
     }
 
+    @Suppress("DEPRECATION")
+    private fun builder(channel: String): Notification.Builder =
+        if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, channel)
+        else Notification.Builder(this)
+
     private fun statusNotification(message: String): Notification {
         val open = PendingIntent.getActivity(this, 41, Intent(this, DeviceScanActivity::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val stop = PendingIntent.getService(this, 42, Intent(this, DeviceMonitorService::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        return NotificationCompat.Builder(this, STATUS_CHANNEL)
+        return builder(STATUS_CHANNEL)
             .setSmallIcon(android.R.drawable.stat_sys_wifi)
             .setContentTitle("Pantau WiFi · Pemantauan aktif")
             .setContentText(message)
@@ -119,7 +123,7 @@ class DeviceMonitorService : Service() {
 
     private fun notifyChange(title: String, message: String) {
         val open = PendingIntent.getActivity(this, 43, Intent(this, DeviceScanActivity::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        val notification = NotificationCompat.Builder(this, EVENT_CHANNEL)
+        val notification = builder(EVENT_CHANNEL)
             .setSmallIcon(android.R.drawable.stat_sys_wifi)
             .setContentTitle(title)
             .setContentText(message)
