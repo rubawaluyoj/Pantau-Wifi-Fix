@@ -14,6 +14,8 @@ import android.net.wifi.WifiInfo
 import android.net.wifi.WifiManager
 import android.net.TrafficStats
 import android.telephony.TelephonyManager
+import android.telephony.TelephonyCallback
+import android.telephony.TelephonyDisplayInfo
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -31,6 +33,8 @@ class MainActivity : Activity() {
     private var lastMobileRx = TrafficStats.getMobileRxBytes()
     private var lastMobileTx = TrafficStats.getMobileTxBytes()
     private var lastMobileSample = android.os.SystemClock.elapsedRealtime()
+    private var cellularOverrideNetworkType = TelephonyDisplayInfo.OVERRIDE_NETWORK_TYPE_NONE
+    private var telephonyCallback: TelephonyCallback? = null
     private val handler = Handler(Looper.getMainLooper())
     private val refresh = object : Runnable {
         override fun run() {
@@ -51,6 +55,7 @@ class MainActivity : Activity() {
             startupPermissions.add(Manifest.permission.READ_PHONE_STATE)
         }
         if (startupPermissions.isNotEmpty()) requestPermissions(startupPermissions.toTypedArray(), 4)
+        else startCellularDisplayInfoListener()
 
         val toggle = findViewById<Switch>(R.id.speedSwitch)
         toggle.isChecked = SpeedService.running
@@ -103,12 +108,49 @@ class MainActivity : Activity() {
         if (code == 2 && results.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
             findViewById<Switch>(R.id.speedSwitch).isChecked = true
         }
-        if (code == 4) updateCellular()
+        if (code == 4) {
+            if (results.indices.any { permissions[it] == Manifest.permission.READ_PHONE_STATE && results[it] == PackageManager.PERMISSION_GRANTED }) {
+                startCellularDisplayInfoListener()
+            }
+            updateCellular()
+        }
     }
 
     override fun onResume() {
         super.onResume()
         handler.post(refresh)
+    }
+
+    override fun onDestroy() {
+        if (Build.VERSION.SDK_INT >= 31 && telephonyCallback != null &&
+            checkSelfPermission(Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED
+        ) {
+            try {
+                (getSystemService(Context.TELEPHONY_SERVICE) as TelephonyManager)
+                    .unregisterTelephonyCallback(telephonyCallback!!)
+            } catch (_: Exception) { }
+        }
+        telephonyCallback = null
+        super.onDestroy()
+    }
+
+    private fun startCellularDisplayInfoListener() {
+        if (Build.VERSION.SDK_INT < 31 ||
+            checkSelfPermission(Manifest.permission.READ_PHONE_STATE) != PackageManager.PERMISSION_GRANTED ||
+            telephonyCallback != null
+        ) return
+
+        val callback = object : TelephonyCallback(), TelephonyCallback.DisplayInfoListener {
+            override fun onDisplayInfoChanged(info: TelephonyDisplayInfo) {
+                cellularOverrideNetworkType = info.overrideNetworkType
+                updateCellular()
+            }
+        }
+        try {
+            (getSystemService(Context.TELEPHONY_SERVICE) as TelephonyManager)
+                .registerTelephonyCallback(mainExecutor, callback)
+            telephonyCallback = callback
+        } catch (_: Exception) { }
     }
 
     override fun onPause() {
@@ -234,9 +276,17 @@ class MainActivity : Activity() {
         } else {
             val tm = getSystemService(Context.TELEPHONY_SERVICE) as TelephonyManager
             carrier.text = tm.networkOperatorName.takeIf { it.isNotBlank() } ?: "Operator tidak diketahui"
-            type.text = when (tm.dataNetworkType) {
-                TelephonyManager.NETWORK_TYPE_NR -> "5G"
-                TelephonyManager.NETWORK_TYPE_LTE -> "4G / LTE"
+            // Pada 5G NSA, Android sering melaporkan dataNetworkType=LTE.
+            // TelephonyDisplayInfo memberi tahu apakah LTE sedang ditampilkan sebagai 5G.
+            val isFiveG = tm.dataNetworkType == TelephonyManager.NETWORK_TYPE_NR ||
+                (Build.VERSION.SDK_INT >= 31 && (
+                    cellularOverrideNetworkType == TelephonyDisplayInfo.OVERRIDE_NETWORK_TYPE_NR_NSA ||
+                    cellularOverrideNetworkType == TelephonyDisplayInfo.OVERRIDE_NETWORK_TYPE_NR_ADVANCED
+                ))
+            type.text = when {
+                isFiveG -> "5G"
+                tm.dataNetworkType == TelephonyManager.NETWORK_TYPE_LTE -> "4G / LTE"
+                else -> when (tm.dataNetworkType) {
                 TelephonyManager.NETWORK_TYPE_HSPAP, TelephonyManager.NETWORK_TYPE_HSPA,
                 TelephonyManager.NETWORK_TYPE_HSUPA, TelephonyManager.NETWORK_TYPE_HSDPA,
                 TelephonyManager.NETWORK_TYPE_UMTS, TelephonyManager.NETWORK_TYPE_EVDO_0,
@@ -246,6 +296,7 @@ class MainActivity : Activity() {
                 TelephonyManager.NETWORK_TYPE_CDMA, TelephonyManager.NETWORK_TYPE_1xRTT,
                 TelephonyManager.NETWORK_TYPE_IDEN -> "2G"
                 else -> "Tidak diketahui"
+                }
             }
             val ss = if (Build.VERSION.SDK_INT >= 28) tm.signalStrength else null
             val dbm = if (Build.VERSION.SDK_INT >= 29) ss?.cellSignalStrengths?.firstOrNull()?.dbm else null
