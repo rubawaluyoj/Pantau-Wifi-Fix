@@ -107,7 +107,7 @@ class DeviceMonitorService : Service() {
         val open = PendingIntent.getActivity(this, 41, Intent(this, DeviceScanActivity::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val stop = PendingIntent.getService(this, 42, Intent(this, DeviceMonitorService::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         return builder(STATUS_CHANNEL)
-            .setSmallIcon(android.R.drawable.stat_sys_wifi)
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
             .setContentTitle("Pantau WiFi · Pemantauan aktif")
             .setContentText(message)
             .setContentIntent(open)
@@ -124,7 +124,7 @@ class DeviceMonitorService : Service() {
     private fun notifyChange(title: String, message: String) {
         val open = PendingIntent.getActivity(this, 43, Intent(this, DeviceScanActivity::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val notification = builder(EVENT_CHANNEL)
-            .setSmallIcon(android.R.drawable.stat_sys_wifi)
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
             .setContentTitle(title)
             .setContentText(message)
             .setContentIntent(open)
