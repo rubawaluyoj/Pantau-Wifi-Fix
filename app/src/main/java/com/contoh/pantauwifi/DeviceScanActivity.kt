@@ -1,6 +1,9 @@
 package com.contoh.pantauwifi
 
+import android.Manifest
 import android.app.Activity
+import android.content.pm.PackageManager
+import android.os.Build
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
@@ -16,6 +19,7 @@ import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.ListView
 import android.widget.TextView
+import android.widget.Switch
 import android.widget.Toast
 import java.io.File
 import java.net.DatagramPacket
@@ -70,6 +74,32 @@ class DeviceScanActivity : Activity() {
             })
         }
         findViewById<Button>(R.id.startScan).setOnClickListener { startScan(it as Button) }
+
+        val monitorSwitch = findViewById<Switch>(R.id.monitorSwitch)
+        monitorSwitch.isChecked = DeviceMonitorService.running
+        monitorSwitch.setOnCheckedChangeListener { _, enabled ->
+            val serviceIntent = Intent(this, DeviceMonitorService::class.java)
+            if (enabled) {
+                if (Build.VERSION.SDK_INT >= 33 &&
+                    checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                ) {
+                    monitorSwitch.isChecked = false
+                    requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 3)
+                    return@setOnCheckedChangeListener
+                }
+                if (Build.VERSION.SDK_INT >= 26) startForegroundService(serviceIntent)
+                else startService(serviceIntent)
+            } else {
+                stopService(serviceIntent)
+            }
+        }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 3 && grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
+            findViewById<Switch>(R.id.monitorSwitch).isChecked = true
+        }
     }
 
     override fun onDestroy() {
