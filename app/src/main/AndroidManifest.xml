@@ -21,6 +21,12 @@
         </activity>
         <activity android:name=".DeviceScanActivity" android:exported="false" />
         <activity android:name=".DeviceDetailActivity" android:exported="false" />
+        <service android:name=".DeviceMonitorService" android:exported="false"
+            android:foregroundServiceType="specialUse"
+            android:stopWithTask="false">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Pemindaian berkala perangkat pada jaringan WiFi lokal" />
+        </service>
         <service android:name=".SpeedService" android:exported="false"
             android:foregroundServiceType="specialUse"
             android:stopWithTask="false">
