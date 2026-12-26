@@ -70,6 +70,15 @@
             android:text="Pemindaian dapat memerlukan waktu. Hasil bergantung pada respons perangkat dan konfigurasi router."
             android:textColor="@color/text_secondary"
             android:textSize="12sp" />
+        <Switch
+            android:id="@+id/monitorSwitch"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:minHeight="44dp"
+            android:text="Pemantauan otomatis (30 detik)"
+            android:textColor="@color/text_primary"
+            android:textSize="12sp" />
         <Button
             android:id="@+id/startScan"
             android:layout_width="match_parent"
