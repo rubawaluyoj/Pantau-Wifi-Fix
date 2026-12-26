@@ -42,14 +42,15 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
+        val startupPermissions = mutableListOf<String>()
         if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(
-                arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION), 1
-            )
+            startupPermissions.add(Manifest.permission.ACCESS_FINE_LOCATION)
+            startupPermissions.add(Manifest.permission.ACCESS_COARSE_LOCATION)
         }
         if (checkSelfPermission(Manifest.permission.READ_PHONE_STATE) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(arrayOf(Manifest.permission.READ_PHONE_STATE), 3)
+            startupPermissions.add(Manifest.permission.READ_PHONE_STATE)
         }
+        if (startupPermissions.isNotEmpty()) requestPermissions(startupPermissions.toTypedArray(), 4)
 
         val toggle = findViewById<Switch>(R.id.speedSwitch)
         toggle.isChecked = SpeedService.running
@@ -102,7 +103,7 @@ class MainActivity : Activity() {
         if (code == 2 && results.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
             findViewById<Switch>(R.id.speedSwitch).isChecked = true
         }
-        if (code == 3) updateCellular()
+        if (code == 4) updateCellular()
     }
 
     override fun onResume() {
