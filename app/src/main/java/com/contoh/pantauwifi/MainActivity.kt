@@ -248,7 +248,7 @@ class MainActivity : Activity() {
                 else -> "Tidak diketahui"
             }
             val ss = if (Build.VERSION.SDK_INT >= 28) tm.signalStrength else null
-            val dbm = if (Build.VERSION.SDK_INT >= 29) ss?.dbm else null
+            val dbm = if (Build.VERSION.SDK_INT >= 29) ss?.cellSignalStrengths?.firstOrNull()?.dbm else null
             val level = ss?.level
             signal.text = if (dbm != null && dbm in -140..-20) {
                 dbm.toString() + " dBm · " + (level ?: 0) + "/4"
