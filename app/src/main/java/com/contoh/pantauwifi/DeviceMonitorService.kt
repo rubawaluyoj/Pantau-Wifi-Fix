@@ -160,8 +160,8 @@ class DeviceMonitorService : Service() {
 
     private fun hostResponds(ip: String): Boolean {
         val ping = try {
-            val process = ProcessBuilder("ping", "-c", "1", "-W", "1", ip).redirectErrorStream(true).start()
-            process.inputStream.close()
+            val process = ProcessBuilder("ping", "-c", "1", "-W", "1", ip)
+                .redirectOutput(File("/dev/null")).redirectErrorStream(true).start()
             val done = process.waitFor(1400, TimeUnit.MILLISECONDS)
             if (!done) process.destroyForcibly()
             done && process.exitValue() == 0
