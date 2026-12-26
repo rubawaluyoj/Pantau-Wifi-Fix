@@ -78,7 +78,7 @@ class DeviceStore(context: Context) {
     }
 
     data class Info(
-        val firstSeen: Long, val lastSeen: Long, val online: Boolean,
+        val firstSeen: Long, val lastSeen: Long, val online: Boolean, val lastIp: String,
         val history: List<Pair<Long, String>>, val label: String?
     )
 
@@ -91,8 +91,14 @@ class DeviceStore(context: Context) {
         }
         return Info(
             entry.optLong("firstSeen"), entry.optLong("lastSeen"), entry.optBoolean("online"),
-            list, entry.optString("label").takeIf { it.isNotBlank() }
+            entry.optString("lastIp"), list, entry.optString("label").takeIf { it.isNotBlank() }
         )
+    }
+
+    /** Snapshot seluruh perangkat untuk membandingkan perubahan status saat monitoring otomatis. */
+    fun all(): Map<String, Info> {
+        val root = load()
+        return root.keys().asSequence().mapNotNull { key -> get(key)?.let { key to it } }.toMap()
     }
 
     /** Nama yang diberikan pengguna sendiri untuk perangkat ini (lewat layar detail). */
