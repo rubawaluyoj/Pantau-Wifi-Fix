@@ -87,6 +87,10 @@ class MainActivity : Activity() {
             startActivity(Intent(this, WifiScanActivity::class.java))
         }
 
+        findViewById<Button>(R.id.openSpeedTest).setOnClickListener {
+            startActivity(Intent(this, SpeedTestActivity::class.java))
+        }
+
         findViewById<Button>(R.id.navOverview).setOnClickListener { showCategory("overview") }
         findViewById<Button>(R.id.navWifi).setOnClickListener { showCategory("wifi") }
         findViewById<Button>(R.id.navCellular).setOnClickListener { showCategory("cellular") }
