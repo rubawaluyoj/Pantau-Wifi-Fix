@@ -86,6 +86,37 @@ class MainActivity : Activity() {
         findViewById<Button>(R.id.scanNearbyWifi).setOnClickListener {
             startActivity(Intent(this, WifiScanActivity::class.java))
         }
+
+        findViewById<Button>(R.id.navOverview).setOnClickListener { showCategory("overview") }
+        findViewById<Button>(R.id.navWifi).setOnClickListener { showCategory("wifi") }
+        findViewById<Button>(R.id.navCellular).setOnClickListener { showCategory("cellular") }
+        findViewById<Button>(R.id.navTools).setOnClickListener { showCategory("tools") }
+        showCategory("overview")
+    }
+
+    private fun showCategory(category: String) {
+        findViewById<android.view.View>(R.id.sectionWifi).visibility =
+            if (category == "wifi") android.view.View.VISIBLE else android.view.View.GONE
+        findViewById<android.view.View>(R.id.sectionCellular).visibility =
+            if (category == "cellular") android.view.View.VISIBLE else android.view.View.GONE
+        findViewById<android.view.View>(R.id.sectionTools).visibility =
+            if (category == "tools") android.view.View.VISIBLE else android.view.View.GONE
+
+        val buttons = listOf(
+            R.id.navOverview to "overview",
+            R.id.navWifi to "wifi",
+            R.id.navCellular to "cellular",
+            R.id.navTools to "tools"
+        )
+        buttons.forEach { (id, key) ->
+            findViewById<Button>(id).setBackgroundResource(
+                if (category == key) R.drawable.bg_button_primary
+                else R.drawable.bg_button_secondary
+            )
+            findViewById<Button>(id).setTextColor(
+                if (category == key) Color.rgb(6, 43, 43) else Color.WHITE
+            )
+        }
     }
 
     /**
