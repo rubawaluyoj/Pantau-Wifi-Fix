@@ -82,6 +82,10 @@ class MainActivity : Activity() {
         findViewById<Button>(R.id.scan).setOnClickListener {
             startActivity(Intent(this, DeviceScanActivity::class.java))
         }
+
+        findViewById<Button>(R.id.scanNearbyWifi).setOnClickListener {
+            startActivity(Intent(this, WifiScanActivity::class.java))
+        }
     }
 
     /**
