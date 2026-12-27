@@ -26,12 +26,13 @@ import kotlin.math.abs
 
 class SpeedTestActivity : Activity() {
     companion object {
-        // Primary Singapore node plus alternate LibreSpeed servers.
+        // LibreSpeed public nodes. Avoid nodes that have recently returned DNS
+        // failures or expired TLS certificates on user devices.
         private val SERVER_URLS = listOf(
-            "https://speedtest.dsgroupmedia.com/backend/",
-            "https://speedtest2.sox.rs/libre/backend/",
-            "https://speedme.ir/backend/",
-            "https://st.bardia.tech/backend/"
+            "https://in1.backend.librespeed.org/",
+            "https://librespeed.a573.net/backend/",
+            "https://de4.backend.librespeed.org/",
+            "https://speedtest.dsgroupmedia.com/backend/"
         )
         private const val DOWNLOAD_MB = 10
         private const val UPLOAD_BYTES = 5 * 1024 * 1024
@@ -135,7 +136,7 @@ class SpeedTestActivity : Activity() {
                 finishUi()
             } catch (e: Exception) {
                 val message = when {
-                    e is java.net.UnknownHostException -> "DNS server speedtest tidak dapat ditemukan. Coba ganti jaringan atau DNS."
+                    e is java.net.UnknownHostException || rootCauseMessage(e).contains("EAI_NODATA", true) -> "DNS server speedtest tidak ditemukan di jaringan ini. Server alternatif sudah dicoba; periksa Private DNS atau coba jaringan lain."
                     e is java.net.SocketTimeoutException -> "Server speedtest terlalu lama merespons. Coba ulangi."
                     e.message?.contains("HTTP 4", true) == true -> "Server menolak pengujian. Coba lagi nanti."
                     else -> "Tes gagal: ${rootCauseMessage(e)}"
@@ -205,8 +206,8 @@ class SpeedTestActivity : Activity() {
             var connection: HttpURLConnection? = null
             try {
                 connection = network.openConnection(URL(baseUrl + "empty.php?probe=${System.nanoTime()}")) as HttpURLConnection
-                connection.connectTimeout = 10_000
-                connection.readTimeout = 12_000
+                connection.connectTimeout = 8_000
+                connection.readTimeout = 10_000
                 connection.useCaches = false
                 connection.setRequestProperty("Cache-Control", "no-cache, no-store")
                 val code = connection.responseCode
@@ -224,7 +225,7 @@ class SpeedTestActivity : Activity() {
             }
         }
         activeBaseUrl = null
-        throw IllegalStateException("Semua server speedtest gagal dijangkau melalui jaringan yang dipilih: " + failures.joinToString("; "))
+        throw IllegalStateException("Server Speedtest tidak dapat dijangkau. Detail: " + failures.joinToString(" | "))
     }
 
     private fun rootCauseMessage(error: Throwable): String {
