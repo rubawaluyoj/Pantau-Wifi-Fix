@@ -18,6 +18,9 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
 
 class WifiScanActivity : Activity() {
     private lateinit var wifiManager: WifiManager
@@ -134,13 +137,22 @@ class WifiScanActivity : Activity() {
         }
         val ssid = result.SSID.takeIf { it.isNotBlank() } ?: "(Jaringan tersembunyi)"
         card.addView(text(ssid, 16, 0xFFF1F5F9.toInt(), true))
-        val provider = estimateProvider(ssid)
-        card.addView(text(
-            "Perkiraan provider: $provider",
-            12,
-            if (provider == "Tidak dapat dipastikan") 0xFF9AAABD.toInt() else 0xFF42D6C2.toInt(),
-            true
-        ).withTop(5))
+        val providerView = text(
+            "Provider: belum dapat diverifikasi (jaringan sekitar)",
+            12, 0xFF9AAABD.toInt(), true
+        ).withTop(5)
+        card.addView(providerView)
+        val connectedBssid = try {
+            @Suppress("DEPRECATION")
+            wifiManager.connectionInfo?.bssid
+        } catch (_: Exception) { null }
+        val isCurrentNetwork = !result.BSSID.isNullOrBlank() &&
+            !connectedBssid.isNullOrBlank() &&
+            result.BSSID.equals(connectedBssid, ignoreCase = true)
+        if (isCurrentNetwork) {
+            providerView.text = "Provider: memverifikasi jaringan yang sedang terhubung..."
+            verifyConnectedProvider(providerView)
+        }
         val security = securityLabel(result.capabilities ?: "")
         val securityColor = if (security.startsWith("Terbuka")) 0xFF65D6A6.toInt() else 0xFFF1C779.toInt()
         card.addView(text(security, 12, securityColor, true).withTop(5))
@@ -164,32 +176,56 @@ class WifiScanActivity : Activity() {
     }
 
     /**
-     * Perkiraan berdasarkan nama SSID saja. Android tidak menyiarkan nama ISP,
-     * sehingga hasil ini bukan verifikasi provider yang sebenarnya.
+     * ISP hanya diverifikasi untuk WiFi yang sedang digunakan perangkat.
+     * Jaringan sekitar yang belum dihubungkan tidak mengungkap ISP melalui scan WiFi.
      */
-    private fun estimateProvider(ssid: String): String {
-        val name = ssid.lowercase()
-        val providers = listOf(
-            "indihome" to "IndiHome (perkiraan)",
-            "telkom" to "Telkom / IndiHome (perkiraan)",
-            "biznet" to "Biznet (perkiraan)",
-            "iconnet" to "ICONNET (perkiraan)",
-            "icon+" to "ICONNET (perkiraan)",
-            "myrepublic" to "MyRepublic (perkiraan)",
-            "firstmedia" to "First Media (perkiraan)",
-            "first media" to "First Media (perkiraan)",
-            "cbn" to "CBN (perkiraan)",
-            "oxygen" to "Oxygen.id (perkiraan)",
-            "xl home" to "XL HOME (perkiraan)",
-            "xlhome" to "XL HOME (perkiraan)",
-            "mnc play" to "MNC Play (perkiraan)",
-            "mncplay" to "MNC Play (perkiraan)",
-            "transvision" to "Transvision (perkiraan)",
-            "groovy" to "Groovy (perkiraan)",
-            "cbn fiber" to "CBN (perkiraan)"
-        )
-        return providers.firstOrNull { name.contains(it.first) }?.second
-            ?: "Tidak dapat dipastikan"
+    private fun verifyConnectedProvider(target: TextView) {
+        Thread {
+            var provider = "Tidak dapat diverifikasi"
+            var asn = ""
+            var detail = ""
+            var connection: HttpURLConnection? = null
+            try {
+                connection = (URL("https://ipwho.is/").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 7000
+                    readTimeout = 7000
+                    setRequestProperty("Accept", "application/json")
+                }
+                if (connection.responseCode == HttpURLConnection.HTTP_OK) {
+                    val body = connection.inputStream.bufferedReader().use { it.readText() }
+                    val json = JSONObject(body)
+                    if (json.optBoolean("success", false)) {
+                        val info = json.optJSONObject("connection")
+                        provider = info?.optString("isp").orEmpty()
+                            .takeIf { it.isNotBlank() && it != "null" }
+                            ?: info?.optString("org").orEmpty()
+                                .takeIf { it.isNotBlank() && it != "null" }
+                                ?: provider
+                        asn = info?.optString("asn").orEmpty()
+                        detail = info?.optString("org").orEmpty()
+                    }
+                }
+            } catch (_: Exception) {
+                provider = "Gagal memverifikasi (periksa internet)"
+            } finally {
+                connection?.disconnect()
+            }
+
+            runOnUiThread {
+                if (provider == "Tidak dapat diverifikasi" ||
+                    provider.startsWith("Gagal memverifikasi")) {
+                    target.text = "Provider jaringan terhubung: $provider"
+                    target.setTextColor(0xFFF1C779.toInt())
+                } else {
+                    val suffix = listOf(asn.takeIf { it.isNotBlank() }, detail.takeIf { it.isNotBlank() })
+                        .filterNotNull().distinct().joinToString(" · ")
+                    target.text = "ISP terdeteksi: $provider" +
+                        if (suffix.isNotBlank()) "\\n$suffix" else ""
+                    target.setTextColor(0xFF42D6C2.toInt())
+                }
+            }
+        }.start()
     }
 
     private fun securityLabel(capabilities: String): String {
