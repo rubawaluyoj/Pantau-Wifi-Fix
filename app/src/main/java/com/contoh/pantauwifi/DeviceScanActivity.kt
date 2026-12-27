@@ -1,6 +1,9 @@
 package com.contoh.pantauwifi
 
+import android.Manifest
 import android.app.Activity
+import android.content.pm.PackageManager
+import android.os.Build
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
@@ -16,6 +19,7 @@ import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.ListView
 import android.widget.TextView
+import android.widget.Switch
 import android.widget.Toast
 import java.io.File
 import java.net.DatagramPacket
@@ -42,8 +46,15 @@ class DeviceScanActivity : Activity() {
     private var pool: ExecutorService? = null
 
     private lateinit var store: DeviceStore
-    private data class Row(val key: String, val ip: String, val name: String, val mac: String, val vendor: String)
+    private data class Row(val key: String, val ip: String, val name: String, val mac: String, val vendor: String, val online: Boolean = true)
     private val rows = mutableListOf<Row>()
+
+    private val monitorRefresh = object : Runnable {
+        override fun run() {
+            if (DeviceMonitorService.running) refreshMonitoredDevices()
+            handler.postDelayed(this, 5000)
+        }
+    }
 
     private val mdnsTypes = listOf(
         "_device-info._tcp.", "_airplay._tcp.", "_googlecast._tcp.",
@@ -70,6 +81,61 @@ class DeviceScanActivity : Activity() {
             })
         }
         findViewById<Button>(R.id.startScan).setOnClickListener { startScan(it as Button) }
+
+        val monitorSwitch = findViewById<Switch>(R.id.monitorSwitch)
+        monitorSwitch.isChecked = DeviceMonitorService.running
+        monitorSwitch.setOnCheckedChangeListener { _, enabled ->
+            val serviceIntent = Intent(this, DeviceMonitorService::class.java)
+            if (enabled) {
+                if (Build.VERSION.SDK_INT >= 33 &&
+                    checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                ) {
+                    monitorSwitch.isChecked = false
+                    requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 3)
+                    return@setOnCheckedChangeListener
+                }
+                if (Build.VERSION.SDK_INT >= 26) startForegroundService(serviceIntent)
+                else startService(serviceIntent)
+            } else {
+                stopService(serviceIntent)
+            }
+        }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 3 && grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
+            findViewById<Switch>(R.id.monitorSwitch).isChecked = true
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        findViewById<Switch>(R.id.monitorSwitch).isChecked = DeviceMonitorService.running
+        handler.removeCallbacks(monitorRefresh)
+        handler.post(monitorRefresh)
+    }
+
+    override fun onPause() {
+        handler.removeCallbacks(monitorRefresh)
+        super.onPause()
+    }
+
+    private fun refreshMonitoredDevices() {
+        val snapshot = store.all().toList().sortedByDescending { it.second.online }
+        rows.clear()
+        adapter.clear()
+        snapshot.forEach { (key, info) ->
+            val mac = if (key.startsWith("mac:")) key.removePrefix("mac:") else "-"
+            val name = info.label ?: "Perangkat tidak dikenal"
+            val vendor = VendorLookup.vendorFor(mac)
+            rows.add(Row(key, info.lastIp, name, mac, vendor, info.online))
+            val state = if (info.online) "ONLINE" else "OFFLINE"
+            adapter.add("${info.lastIp}   ·   $name\n$state  •  Vendor $vendor  •  MAC $mac")
+        }
+        val onlineCount = snapshot.count { it.second.online }
+        findViewById<TextView>(R.id.progress).text =
+            "Pemantauan otomatis aktif · $onlineCount online · ${snapshot.size - onlineCount} offline"
     }
 
     override fun onDestroy() {
