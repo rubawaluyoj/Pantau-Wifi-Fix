@@ -49,39 +49,11 @@ class WifiScanActivity : Activity() {
     }
 
     private fun buildScreen() {
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(18), dp(18), dp(18))
-            setBackgroundColor(0xFF0B1220.toInt())
-        }
-        val title = text("Scan WiFi Sekitar", 24, 0xFFF1F5F9.toInt(), true)
-        root.addView(title)
-        root.addView(text("Temukan jaringan nirkabel di sekitar perangkat.", 13, 0xFF9AAABD.toInt(), false).withTop(5))
-        statusView = text("Menyiapkan pemindai...", 13, 0xFF42D6C2.toInt(), true).withTop(18)
-        root.addView(statusView)
-        countView = text("Belum ada hasil pemindaian", 12, 0xFF9AAABD.toInt(), false).withTop(5)
-        root.addView(countView)
-        scanButton = Button(this).apply {
-            text = "Pindai ulang WiFi"
-            isAllCaps = false
-            setTextColor(0xFF062B2B.toInt())
-            setBackgroundColor(0xFF42D6C2.toInt())
-        }
-        root.addView(scanButton, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(14) })
-
-        val scroll = ScrollView(this)
-        resultsContainer = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(0, dp(12), 0, dp(12))
-        }
-        scroll.addView(resultsContainer)
-        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
-        val note = text(
-            "Catatan: pemindaian hanya membaca informasi siaran jaringan. Password WiFi yang dilindungi tidak dapat dibaca oleh aplikasi.",
-            11, 0xFF8797AA.toInt(), false
-        ).withTop(8)
-        root.addView(note)
-        setContentView(root)
+        setContentView(R.layout.activity_wifi_scan)
+        statusView = findViewById(R.id.wifiScanStatus)
+        countView = findViewById(R.id.wifiScanCount)
+        resultsContainer = findViewById(R.id.wifiScanResults)
+        scanButton = findViewById(R.id.wifiScanButton)
     }
 
     private fun registerScanReceiver() {
