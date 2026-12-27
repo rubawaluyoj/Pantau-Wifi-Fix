@@ -27,6 +27,14 @@
         android:text="Menyiapkan pemindai..."
         android:textColor="@color/primary"
         android:textStyle="bold" />
+    <TextView
+        android:id="@+id/wifiScanCount"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="5dp"
+        android:text="Belum ada hasil pemindaian"
+        android:textColor="@color/text_secondary"
+        android:textSize="12sp" />
     <Button
         android:id="@+id/wifiScanButton"
         android:layout_width="match_parent"
