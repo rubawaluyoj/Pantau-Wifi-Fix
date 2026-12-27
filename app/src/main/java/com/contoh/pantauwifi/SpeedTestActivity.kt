@@ -26,7 +26,13 @@ import kotlin.math.abs
 
 class SpeedTestActivity : Activity() {
     companion object {
-        private const val BASE_URL = "https://speedtest.dsgroupmedia.com/backend/"
+        // Primary Singapore node plus alternate LibreSpeed servers.
+        private val SERVER_URLS = listOf(
+            "https://speedtest.dsgroupmedia.com/backend/",
+            "https://speedtest2.sox.rs/libre/backend/",
+            "https://speedme.ir/backend/",
+            "https://st.bardia.tech/backend/"
+        )
         private const val DOWNLOAD_MB = 10
         private const val UPLOAD_BYTES = 5 * 1024 * 1024
     }
@@ -36,6 +42,7 @@ class SpeedTestActivity : Activity() {
     @Volatile private var cancelled = false
     @Volatile private var activeConnection: HttpURLConnection? = null
     @Volatile private var selectedNetwork: Network? = null
+    @Volatile private var activeBaseUrl: String? = null
     @Volatile private var networkCallback: ConnectivityManager.NetworkCallback? = null
     private var selectedTransport = NetworkCapabilities.TRANSPORT_WIFI
     private var running = false
@@ -68,7 +75,14 @@ class SpeedTestActivity : Activity() {
         serverLabel = findViewById(R.id.testServer)
         wifiButton.setOnClickListener { selectTransport(NetworkCapabilities.TRANSPORT_WIFI) }
         cellularButton.setOnClickListener { selectTransport(NetworkCapabilities.TRANSPORT_CELLULAR) }
-        selectTransport(NetworkCapabilities.TRANSPORT_WIFI)
+        val connectivity = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val activeCaps = connectivity.getNetworkCapabilities(connectivity.activeNetwork)
+        val initialTransport = when {
+            activeCaps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true -> NetworkCapabilities.TRANSPORT_WIFI
+            activeCaps?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true -> NetworkCapabilities.TRANSPORT_CELLULAR
+            else -> NetworkCapabilities.TRANSPORT_WIFI
+        }
+        selectTransport(initialTransport)
         startButton.setOnClickListener { startTest() }
         cancelButton.setOnClickListener { cancelTest() }
     }
@@ -91,6 +105,8 @@ class SpeedTestActivity : Activity() {
         executor.execute {
             try {
                 acquireSelectedNetwork()
+                checkCancelled()
+                findWorkingServer()
                 checkCancelled()
                 val latencies = measurePing()
                 val averagePing = latencies.average()
@@ -119,9 +135,10 @@ class SpeedTestActivity : Activity() {
                 finishUi()
             } catch (e: Exception) {
                 val message = when {
-                    e.message?.contains("Unable to resolve", true) == true -> "Tidak dapat terhubung ke server. Periksa internet."
+                    e is java.net.UnknownHostException -> "DNS server speedtest tidak dapat ditemukan. Coba ganti jaringan atau DNS."
+                    e is java.net.SocketTimeoutException -> "Server speedtest terlalu lama merespons. Coba ulangi."
                     e.message?.contains("HTTP 4", true) == true -> "Server menolak pengujian. Coba lagi nanti."
-                    else -> "Tes gagal: ${e.message ?: "koneksi bermasalah"}"
+                    else -> "Tes gagal: ${rootCauseMessage(e)}"
                 }
                 publish { status.text = message }
                 finishUi()
@@ -173,11 +190,47 @@ class SpeedTestActivity : Activity() {
             releaseSelectedNetwork()
             throw IllegalStateException(if (selectedTransport == NetworkCapabilities.TRANSPORT_CELLULAR) "Jaringan seluler tidak tersedia. Aktifkan data seluler dan coba lagi." else "Jaringan WiFi tidak tersedia. Sambungkan WiFi dan coba lagi.")
         }
-        val caps = manager.getNetworkCapabilities(selectedNetwork)
-        if (caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == false) {
-            // A captive or unvalidated network may still work; actual HTTP test will verify it.
+        publish { status.text = if (selectedTransport == NetworkCapabilities.TRANSPORT_CELLULAR) "Jaringan seluler ditemukan, memeriksa server..." else "WiFi ditemukan, memeriksa server..." }
+    }
+
+    /**
+     * Probe each LibreSpeed endpoint over the selected Android Network before measuring.
+     * This prevents one unavailable server from being mistaken for an internet outage.
+     */
+    private fun findWorkingServer() {
+        val network = selectedNetwork ?: throw IllegalStateException("Jaringan uji belum tersedia")
+        val failures = mutableListOf<String>()
+        for (baseUrl in SERVER_URLS) {
+            checkCancelled()
+            var connection: HttpURLConnection? = null
+            try {
+                connection = network.openConnection(URL(baseUrl + "empty.php?probe=${System.nanoTime()}")) as HttpURLConnection
+                connection.connectTimeout = 10_000
+                connection.readTimeout = 12_000
+                connection.useCaches = false
+                connection.setRequestProperty("Cache-Control", "no-cache, no-store")
+                val code = connection.responseCode
+                if (code in 200..299) {
+                    activeBaseUrl = baseUrl
+                    val host = baseUrl.removePrefix("https://").substringBefore("/")
+                    publish { serverLabel.text = "Server: $host" }
+                    return
+                }
+                failures.add("$baseUrl (HTTP $code)")
+            } catch (e: Exception) {
+                failures.add("$baseUrl (${rootCauseMessage(e)})")
+            } finally {
+                connection?.disconnect()
+            }
         }
-        publish { status.text = if (selectedTransport == NetworkCapabilities.TRANSPORT_CELLULAR) "Terhubung melalui data seluler" else "Terhubung melalui WiFi" }
+        activeBaseUrl = null
+        throw IllegalStateException("Semua server speedtest gagal dijangkau melalui jaringan yang dipilih: " + failures.joinToString("; "))
+    }
+
+    private fun rootCauseMessage(error: Throwable): String {
+        var cause = error
+        while (cause.cause != null && cause.cause !== cause) cause = cause.cause!!
+        return cause.message ?: cause.javaClass.simpleName
     }
 
     private fun releaseSelectedNetwork() {
@@ -188,6 +241,7 @@ class SpeedTestActivity : Activity() {
         }
         networkCallback = null
         selectedNetwork = null
+        activeBaseUrl = null
     }
 
     private fun measurePing(): List<Double> {
@@ -291,7 +345,8 @@ class SpeedTestActivity : Activity() {
     private fun openConnection(path: String, method: String): HttpURLConnection {
         checkCancelled()
         val network = selectedNetwork ?: throw IllegalStateException("Jaringan uji belum tersedia")
-        val connection = (network.openConnection(URL(BASE_URL + path)) as HttpURLConnection).apply {
+        val baseUrl = activeBaseUrl ?: throw IllegalStateException("Server speedtest belum dipilih")
+        val connection = (network.openConnection(URL(baseUrl + path)) as HttpURLConnection).apply {
             requestMethod = method
             connectTimeout = 12_000
             readTimeout = 35_000
