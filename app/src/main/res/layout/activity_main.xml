@@ -61,7 +61,15 @@
                 android:textStyle="bold" />
         </LinearLayout>
 
-        <LinearLayout
+                <HorizontalScrollView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="16dp" android:overScrollMode="never" android:scrollbars="none">
+            <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="horizontal">
+                <Button android:id="@+id/navOverview" android:layout_width="wrap_content" android:layout_height="42dp" android:layout_marginEnd="7dp" android:background="@drawable/bg_button_primary" android:text="Ringkasan" android:textAllCaps="false" android:textColor="#062B2B" android:textSize="12sp"/>
+                <Button android:id="@+id/navWifi" android:layout_width="wrap_content" android:layout_height="42dp" android:layout_marginEnd="7dp" android:background="@drawable/bg_button_secondary" android:text="WiFi" android:textAllCaps="false" android:textColor="@color/text_primary" android:textSize="12sp"/>
+                <Button android:id="@+id/navCellular" android:layout_width="wrap_content" android:layout_height="42dp" android:layout_marginEnd="7dp" android:background="@drawable/bg_button_secondary" android:text="Seluler" android:textAllCaps="false" android:textColor="@color/text_primary" android:textSize="12sp"/>
+                <Button android:id="@+id/navTools" android:layout_width="wrap_content" android:layout_height="42dp" android:background="@drawable/bg_button_secondary" android:text="Alat" android:textAllCaps="false" android:textColor="@color/text_primary" android:textSize="12sp"/>
+            </LinearLayout>
+        </HorizontalScrollView>
+<LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="18dp"
@@ -131,7 +139,7 @@
                 android:textSize="10sp" />
         </LinearLayout>
 
-        <LinearLayout
+        <LinearLayout android:id="@+id/sectionCellular" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical"><LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="18dp"
@@ -276,9 +284,9 @@
                 android:text="Penghitungan trafik merupakan estimasi sejak perangkat dinyalakan, bukan tagihan periode operator."
                 android:textColor="@color/text_muted"
                 android:textSize="10sp" />
-        </LinearLayout>
+        </LinearLayout></LinearLayout>
 
-        <TextView
+<LinearLayout android:id="@+id/sectionWifi" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">        <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="20dp"
@@ -376,9 +384,9 @@
                 android:layout_width="match_parent"
                 android:layout_height="125dp"
                 android:layout_marginTop="10dp" />
-        </LinearLayout>
+        </LinearLayout></LinearLayout>
 
-        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="20dp" android:text="Tools jaringan" android:textColor="@color/text_primary" android:textSize="15sp" android:textStyle="bold" />
+<LinearLayout android:id="@+id/sectionTools" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="20dp" android:text="Tools jaringan" android:textColor="@color/text_primary" android:textSize="15sp" android:textStyle="bold" />
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -457,6 +465,6 @@
             android:textSize="13sp"
             android:textStyle="bold" />
 
-        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="11dp" android:gravity="center" android:text="PANTAU WIFI  •  NETWORK TOOLS" android:textColor="@color/text_muted" android:textSize="10sp" android:letterSpacing="0.08" />
+</LinearLayout>        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="11dp" android:gravity="center" android:text="PANTAU WIFI  •  NETWORK TOOLS" android:textColor="@color/text_muted" android:textSize="10sp" android:letterSpacing="0.08" />
     </LinearLayout>
 </ScrollView>
