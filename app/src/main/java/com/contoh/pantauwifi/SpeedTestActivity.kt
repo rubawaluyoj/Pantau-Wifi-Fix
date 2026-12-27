@@ -1,6 +1,11 @@
 package com.contoh.pantauwifi
 
 import android.app.Activity
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -12,6 +17,8 @@ import android.widget.TextView
 import java.io.BufferedInputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.Random
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
@@ -28,6 +35,9 @@ class SpeedTestActivity : Activity() {
     private val mainHandler = Handler(Looper.getMainLooper())
     @Volatile private var cancelled = false
     @Volatile private var activeConnection: HttpURLConnection? = null
+    @Volatile private var selectedNetwork: Network? = null
+    @Volatile private var networkCallback: ConnectivityManager.NetworkCallback? = null
+    private var selectedTransport = NetworkCapabilities.TRANSPORT_WIFI
     private var running = false
 
     private lateinit var status: TextView
@@ -38,6 +48,9 @@ class SpeedTestActivity : Activity() {
     private lateinit var jitter: TextView
     private lateinit var startButton: Button
     private lateinit var cancelButton: Button
+    private lateinit var wifiButton: Button
+    private lateinit var cellularButton: Button
+    private lateinit var serverLabel: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -50,6 +63,12 @@ class SpeedTestActivity : Activity() {
         jitter = findViewById(R.id.resultJitter)
         startButton = findViewById(R.id.startSpeedTest)
         cancelButton = findViewById(R.id.cancelSpeedTest)
+        wifiButton = findViewById(R.id.selectWifi)
+        cellularButton = findViewById(R.id.selectCellular)
+        serverLabel = findViewById(R.id.testServer)
+        wifiButton.setOnClickListener { selectTransport(NetworkCapabilities.TRANSPORT_WIFI) }
+        cellularButton.setOnClickListener { selectTransport(NetworkCapabilities.TRANSPORT_CELLULAR) }
+        selectTransport(NetworkCapabilities.TRANSPORT_WIFI)
         startButton.setOnClickListener { startTest() }
         cancelButton.setOnClickListener { cancelTest() }
     }
@@ -68,9 +87,11 @@ class SpeedTestActivity : Activity() {
         startButton.text = "MENGUJI..."
         cancelButton.visibility = View.VISIBLE
         cancelButton.isEnabled = true
-        status.text = "Menyiapkan pengujian..."
+        status.text = "Menghubungkan ke jaringan yang dipilih..."
         executor.execute {
             try {
+                acquireSelectedNetwork()
+                checkCancelled()
                 val latencies = measurePing()
                 val averagePing = latencies.average()
                 val averageJitter = if (latencies.size > 1) {
@@ -104,8 +125,69 @@ class SpeedTestActivity : Activity() {
                 }
                 publish { status.text = message }
                 finishUi()
+            } finally {
+                releaseSelectedNetwork()
             }
         }
+    }
+
+    private fun selectTransport(transport: Int) {
+        if (running) return
+        selectedTransport = transport
+        val wifiSelected = transport == NetworkCapabilities.TRANSPORT_WIFI
+        wifiButton.isSelected = wifiSelected
+        cellularButton.isSelected = !wifiSelected
+        wifiButton.alpha = if (wifiSelected) 1f else 0.65f
+        cellularButton.alpha = if (wifiSelected) 0.65f else 1f
+        serverLabel.text = if (wifiSelected) "Jalur uji: WiFi" else "Jalur uji: Data Seluler (4G/5G)"
+        status.text = if (wifiSelected) "Mode WiFi dipilih" else "Mode data seluler dipilih"
+    }
+
+    private fun acquireSelectedNetwork() {
+        val manager = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val latch = CountDownLatch(1)
+        var unavailable = false
+        val request = NetworkRequest.Builder()
+            .addTransportType(selectedTransport)
+            .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            .build()
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                selectedNetwork = network
+                latch.countDown()
+            }
+            override fun onUnavailable() {
+                unavailable = true
+                latch.countDown()
+            }
+        }
+        networkCallback = callback
+        try {
+            manager.requestNetwork(request, callback)
+        } catch (e: Exception) {
+            networkCallback = null
+            throw IllegalStateException(if (selectedTransport == NetworkCapabilities.TRANSPORT_CELLULAR) "Tidak dapat meminta jaringan seluler. Pastikan data seluler aktif." else "Tidak dapat meminta jaringan WiFi.", e)
+        }
+        val available = latch.await(20, TimeUnit.SECONDS)
+        if (!available || selectedNetwork == null || unavailable) {
+            releaseSelectedNetwork()
+            throw IllegalStateException(if (selectedTransport == NetworkCapabilities.TRANSPORT_CELLULAR) "Jaringan seluler tidak tersedia. Aktifkan data seluler dan coba lagi." else "Jaringan WiFi tidak tersedia. Sambungkan WiFi dan coba lagi.")
+        }
+        val caps = manager.getNetworkCapabilities(selectedNetwork)
+        if (caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == false) {
+            // A captive or unvalidated network may still work; actual HTTP test will verify it.
+        }
+        publish { status.text = if (selectedTransport == NetworkCapabilities.TRANSPORT_CELLULAR) "Terhubung melalui data seluler" else "Terhubung melalui WiFi" }
+    }
+
+    private fun releaseSelectedNetwork() {
+        val manager = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val callback = networkCallback
+        if (callback != null) {
+            try { manager.unregisterNetworkCallback(callback) } catch (_: Exception) { }
+        }
+        networkCallback = null
+        selectedNetwork = null
     }
 
     private fun measurePing(): List<Double> {
@@ -208,7 +290,8 @@ class SpeedTestActivity : Activity() {
 
     private fun openConnection(path: String, method: String): HttpURLConnection {
         checkCancelled()
-        val connection = (URL(BASE_URL + path).openConnection() as HttpURLConnection).apply {
+        val network = selectedNetwork ?: throw IllegalStateException("Jaringan uji belum tersedia")
+        val connection = (network.openConnection(URL(BASE_URL + path)) as HttpURLConnection).apply {
             requestMethod = method
             connectTimeout = 12_000
             readTimeout = 35_000
@@ -256,6 +339,7 @@ class SpeedTestActivity : Activity() {
     override fun onDestroy() {
         cancelled = true
         activeConnection?.disconnect()
+        releaseSelectedNetwork()
         executor.shutdownNow()
         super.onDestroy()
     }
