@@ -134,6 +134,13 @@ class WifiScanActivity : Activity() {
         }
         val ssid = result.SSID.takeIf { it.isNotBlank() } ?: "(Jaringan tersembunyi)"
         card.addView(text(ssid, 16, 0xFFF1F5F9.toInt(), true))
+        val provider = estimateProvider(ssid)
+        card.addView(text(
+            "Perkiraan provider: $provider",
+            12,
+            if (provider == "Tidak dapat dipastikan") 0xFF9AAABD.toInt() else 0xFF42D6C2.toInt(),
+            true
+        ).withTop(5))
         val security = securityLabel(result.capabilities ?: "")
         val securityColor = if (security.startsWith("Terbuka")) 0xFF65D6A6.toInt() else 0xFFF1C779.toInt()
         card.addView(text(security, 12, securityColor, true).withTop(5))
@@ -154,6 +161,35 @@ class WifiScanActivity : Activity() {
             params.bottomMargin = dp(9)
             layoutParams = params
         }
+    }
+
+    /**
+     * Perkiraan berdasarkan nama SSID saja. Android tidak menyiarkan nama ISP,
+     * sehingga hasil ini bukan verifikasi provider yang sebenarnya.
+     */
+    private fun estimateProvider(ssid: String): String {
+        val name = ssid.lowercase()
+        val providers = listOf(
+            "indihome" to "IndiHome (perkiraan)",
+            "telkom" to "Telkom / IndiHome (perkiraan)",
+            "biznet" to "Biznet (perkiraan)",
+            "iconnet" to "ICONNET (perkiraan)",
+            "icon+" to "ICONNET (perkiraan)",
+            "myrepublic" to "MyRepublic (perkiraan)",
+            "firstmedia" to "First Media (perkiraan)",
+            "first media" to "First Media (perkiraan)",
+            "cbn" to "CBN (perkiraan)",
+            "oxygen" to "Oxygen.id (perkiraan)",
+            "xl home" to "XL HOME (perkiraan)",
+            "xlhome" to "XL HOME (perkiraan)",
+            "mnc play" to "MNC Play (perkiraan)",
+            "mncplay" to "MNC Play (perkiraan)",
+            "transvision" to "Transvision (perkiraan)",
+            "groovy" to "Groovy (perkiraan)",
+            "cbn fiber" to "CBN (perkiraan)"
+        )
+        return providers.firstOrNull { name.contains(it.first) }?.second
+            ?: "Tidak dapat dipastikan"
     }
 
     private fun securityLabel(capabilities: String): String {
