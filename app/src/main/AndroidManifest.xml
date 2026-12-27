@@ -21,6 +21,7 @@
             </intent-filter>
         </activity>
         <activity android:name=".DeviceScanActivity" android:exported="false" />
+        <activity android:name=".WifiScanActivity" android:exported="false" />
         <activity android:name=".DeviceDetailActivity" android:exported="false" />
         <service android:name=".DeviceMonitorService" android:exported="false"
             android:foregroundServiceType="specialUse"
