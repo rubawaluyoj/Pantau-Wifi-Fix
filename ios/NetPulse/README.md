@@ -1,25 +1,38 @@
-# NetPulse iOS (SwiftUI) — sideload build
+# NetPulse iOS — Windows + Codemagic + Sideloadly
 
-This is the iOS companion app for the Pantau-Wifi project. It is kept in `ios/NetPulse` so the existing Android app remains untouched.
+The iOS SwiftUI project is stored under `ios/NetPulse/source-archive`. It is separate from the existing Android source under `app/`.
 
-## Build an IPA from Windows
+## Why the iOS build was moved out of GitHub Actions
 
-1. Open the repository's **Actions** tab.
-2. Select **NetPulse iOS — Build unsigned IPA** and click **Run workflow**.
-3. When the run completes, open its Artifacts section and download `NetPulse-unsigned-IPA`.
-4. Extract the downloaded artifact ZIP to obtain `NetPulse-unsigned.ipa`.
-5. Install <https://sideloadly.io/> on Windows, connect the iPhone by USB, select the IPA, and use your own Apple Account in Sideloadly to sign and install it.
+The GitHub Actions iOS job repeatedly ended before any Xcode step ran. Its job was cancelled while waiting for a GitHub-hosted macOS runner to be allocated. The Linux source-archive validation passed. This is a hosted runner allocation/capacity issue, not a Swift compile error.
 
-This workflow uses a GitHub-hosted macOS runner with Xcode. It does not submit the app to TestFlight or App Store Connect. The IPA produced by GitHub Actions is unsigned; Sideloadly signs it for the connected iPhone.
+GitHub Actions now runs only the Linux source validation. The actual Xcode build is configured in the root `codemagic.yaml`, using Codemagic's macOS M2 build machine.
 
-## Free Apple Account limitations
+## Build the unsigned IPA
 
-A free Personal Team provisioning profile normally expires after 7 days. Apple documents up to 3 registered devices and up to 3 installed apps per device for a Personal Team. You will need to refresh/reinstall the app before the signing expires. A paid Apple Developer membership is optional for this personal sideload workflow.
+1. Sign up at <https://codemagic.io/> using the GitHub account that can access this repository.
+2. In Codemagic, add application/repository `rubawaluyoj/Pantau-Wifi-Fix`.
+3. Select branch `main`.
+4. Choose the option to use configuration from `codemagic.yaml` and scan/check the configuration.
+5. Select workflow `netpulse-ios-sideload` and start a build.
+6. When it succeeds, open the build's Artifacts section and download `NetPulse-unsigned.ipa`.
+
+The workflow builds with Xcode using code signing disabled, then packages the app into an IPA. It does not upload to TestFlight or App Store Connect. Codemagic's individual Free plan currently includes 250 macOS M2 build minutes per month; additional usage may be billable if billing is enabled.
+
+## Install on iPhone from Windows
+
+1. Install Sideloadly from <https://sideloadly.io/>.
+2. Connect the iPhone to the Windows PC by USB and trust the computer on the iPhone.
+3. Select the downloaded `NetPulse-unsigned.ipa` in Sideloadly.
+4. Enter your own Apple Account in Sideloadly so it can sign the app for your iPhone, then click Start.
+5. Follow the Developer Mode/trust prompts on the iPhone if iOS requests them.
+
+An unsigned IPA is not directly installable: Sideloadly must sign it for the target device. A free Apple account has short-lived signing and app-count limitations; refresh the installation when its signing profile expires.
 
 ## Source archive
 
-The source project is stored in `source-archive/part-*.b64` chunks to keep the full binary archive in the repository. The workflow reassembles and validates the ZIP before building it. A separate Windows-ready ZIP is also provided with this project download.
+The source archive is split into base64 text files because GitHub's contents API is text-oriented. Both GitHub Actions and Codemagic reassemble and validate the archive before use.
 
 ## Measurement notes
 
-Latency and failed-probe metrics use HTTP requests, not ICMP ping/packet loss. The app can identify whether the active route is Wi-Fi or cellular, but iOS does not expose a general API for scanning nearby Wi-Fi networks or retrieving Wi-Fi passwords.
+The current prototype measures HTTP latency/jitter and successful/failed HTTP probes. It does not perform ICMP ping or true ICMP packet-loss tests. iOS does not expose a general API for scanning all nearby Wi-Fi networks or retrieving Wi-Fi passwords.
