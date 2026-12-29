@@ -10,15 +10,41 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: netpulse-ios-sideload
+  cancel-in-progress: false
+
 jobs:
+  preflight:
+    name: Validate NetPulse source archive
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Reassemble and validate source archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/netpulse-source"
+          cat ios/NetPulse/source-archive/part-*.b64 | base64 --decode > "$RUNNER_TEMP/NetPulse-iOS-Source.zip"
+          unzip -tq "$RUNNER_TEMP/NetPulse-iOS-Source.zip"
+          unzip -q "$RUNNER_TEMP/NetPulse-iOS-Source.zip" -d "$RUNNER_TEMP/netpulse-source"
+          test -f "$RUNNER_TEMP/netpulse-source/NetPulse-Starter/project.yml"
+          test -f "$RUNNER_TEMP/netpulse-source/NetPulse-Starter/NetPulse/NetPulseApp.swift"
+          echo "NetPulse source archive is valid."
+
   build-unsigned-ipa:
     name: Compile SwiftUI and package IPA
-    runs-on: macos-latest
+    needs: preflight
+    runs-on: macos-15-intel
+    timeout-minutes: 60
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
       - name: Reassemble NetPulse source archive
+        shell: bash
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/netpulse-source"
@@ -43,6 +69,7 @@ jobs:
 
       - name: Build unsigned iOS app
         working-directory: ${{ runner.temp }}/netpulse-source/NetPulse-Starter
+        shell: bash
         run: |
           set -o pipefail
           xcodebuild \
@@ -59,15 +86,18 @@ jobs:
             CODE_SIGN_IDENTITY='' \
             build | tee "$RUNNER_TEMP/netpulse-xcodebuild.log"
 
-      - name: Package unsigned IPA
+      - name: Package and verify unsigned IPA
+        shell: bash
         run: |
           set -euo pipefail
           APP_PATH="$RUNNER_TEMP/NetPulseDerivedData/Build/Products/Release-iphoneos/NetPulse.app"
           test -d "$APP_PATH" || { echo "NetPulse.app was not produced"; exit 1; }
           mkdir -p "$RUNNER_TEMP/NetPulseIPA/Payload"
           ditto "$APP_PATH" "$RUNNER_TEMP/NetPulseIPA/Payload/NetPulse.app"
-          /usr/bin/zip -qry "$RUNNER_TEMP/NetPulse-unsigned.ipa" -D Payload
+          (cd "$RUNNER_TEMP/NetPulseIPA" && /usr/bin/zip -qry "$RUNNER_TEMP/NetPulse-unsigned.ipa" Payload)
           test -s "$RUNNER_TEMP/NetPulse-unsigned.ipa"
+          unzip -tq "$RUNNER_TEMP/NetPulse-unsigned.ipa"
+          echo "Unsigned IPA created successfully."
 
       - name: Upload IPA artifact
         uses: actions/upload-artifact@v4
